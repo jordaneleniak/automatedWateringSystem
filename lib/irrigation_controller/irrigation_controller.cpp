@@ -6,6 +6,34 @@
 #include "irrigation_controller.h"
 
 // ===== UTILITY FUNCTIONS =====
+/**
+ * @brief Linearly maps a floating-point value from one range to another.
+ *
+ * This function converts an input value from a specified input range
+ * (in_min to in_max) to its corresponding position within an output
+ * range (out_min to out_max).
+ *
+ * Unlike integer-based mapping functions, this implementation supports
+ * floating-point values, allowing it to be used with measurements and
+ * calculations that require decimal precision.
+ *
+ * This function is used by the soil moisture calibration system to
+ * convert raw sensor readings into a percentage (0–100%), using the
+ * calibrated air and water reference values as the input range.
+ *
+ * The direction of the mapping is determined by the ordering of the
+ * range endpoints. Reversing the output range allows the mapped result
+ * to be inverted.
+ * 
+ * @param x       The input value to be mapped.
+ * @param in_min  The lower or starting endpoint of the input range.
+ * @param in_max  The upper or ending endpoint of the input range.
+ * @param out_min The lower or starting endpoint of the output range.
+ * @param out_max The upper or ending endpoint of the output range.
+ *
+ * @return The corresponding floating-point value within the output range.
+ *         Returns out_min if the input range has zero width.
+ */
 float mapFloat(
     float x,
     float in_min,
@@ -19,6 +47,19 @@ float mapFloat(
            (in_max - in_min) + out_min;
 }
 
+/**
+ * @brief Clamps a floating-point value to a specified range.
+ *
+ * This function ensures that a given floating-point value remains within
+ * the bounds defined by minVal and maxVal. If the value is less than minVal,
+ * it is set to minVal. If the value is greater than maxVal, it is set to maxVal.
+ *
+ * @param value  The input value to be clamped.
+ * @param minVal The minimum allowed value.
+ * @param maxVal The maximum allowed value.
+ *
+ * @return The clamped floating-point value.
+ */
 float clamp(float value, float minVal, float maxVal) {
     if (value < minVal) return minVal;
     if (value > maxVal) return maxVal;
