@@ -44,17 +44,19 @@ float mapFloat(
     float outputStart,
     float outputEnd
 ) {
-  // Check for zero-width input range, throw an error if inputStart == inputEnd to avoid division by zero
+  // Prevent division by zero when the input range has no width.
   if (inputStart == inputEnd) {
-    // Log error message
     #ifdef ARDUINO
+      // Report the invalid range and return NaN on Arduino builds.
       Serial.println("Error: mapFloat called with inputStart == inputEnd");
       return NAN;
     #else
+      // Reject the invalid range on native builds.
       throw std::invalid_argument("mapFloat called with inputStart == inputEnd");
     #endif
   }
 
+  // Convert the input position into the output range and include its starting offset.
   return (inputValue - inputStart) * (outputEnd - outputStart) /
           (inputEnd - inputStart) + outputStart;
 }
