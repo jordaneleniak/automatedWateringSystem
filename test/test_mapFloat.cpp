@@ -35,9 +35,15 @@ TEST_CASE("mapFloat extrapolation", "[mapFloat]") {
 }
 
 TEST_CASE("mapFloat when in_min equals in_max", "[mapFloat]") {
-    REQUIRE(mapFloat(50, 100, 100, 0, 1) == Catch::Approx(0.0));
-    REQUIRE(mapFloat(100, 100, 100, 0, 1) == Catch::Approx(0.0));
-    REQUIRE(mapFloat(200, 100, 100, 0, 1) == Catch::Approx(0.0));
+    #ifdef ARDUINO
+        REQUIRE(std::isnan(mapFloat(50, 100, 100, 0, 1)));
+        REQUIRE(std::isnan(mapFloat(100, 100, 100, 0, 1)));
+        REQUIRE(std::isnan(mapFloat(200, 100, 100, 0, 1)));
+    #else
+        REQUIRE_THROWS_AS(mapFloat(50, 100, 100, 0, 1), std::invalid_argument);
+        REQUIRE_THROWS_AS(mapFloat(100, 100, 100, 0, 1), std::invalid_argument);
+        REQUIRE_THROWS_AS(mapFloat(200, 100, 100, 0, 1), std::invalid_argument);
+    #endif
 }
 
 TEST_CASE("mapFloat with zero output range", "[mapFloat]") {
@@ -57,7 +63,7 @@ TEST_CASE("mapFloat large numbers", "[mapFloat]") {
 }
 
 TEST_CASE("mapFloat inverted both ranges", "[mapFloat]") {
+    REQUIRE(mapFloat(100, 100, 0, 1, 0) == Catch::Approx(1.0));
     REQUIRE(mapFloat(50, 100, 0, 1, 0) == Catch::Approx(0.5));
-//    REQUIRE(mapFloat(0, 100, 0, 1, 0) == Catch::Approx(1.0));
-//    REQUIRE(mapFloat(100, 100, 0, 1, 0) == Catch::Approx(0.0));
+    REQUIRE(mapFloat(0, 100, 0, 1, 0) == Catch::Approx(0.0));
 }

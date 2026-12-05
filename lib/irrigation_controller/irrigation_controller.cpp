@@ -1,7 +1,10 @@
 #ifdef ARDUINO
 #include <Arduino.h>
+#include <math.h>
 #else
 #include <cstdio>
+#include <stdexcept>
+#include <cmath>
 #endif
 #include "irrigation_controller.h"
 
@@ -10,7 +13,7 @@
  * @brief Linearly maps a floating-point value from one range to another.
  *
  * This function converts an input value from a specified input range
- * (in_min to in_max) to its corresponding position within an output
+ * (inputStart to in_max) to its corresponding position within an output
  * range (out_min to out_max).
  *
  * Unlike integer-based mapping functions, this implementation supports
@@ -25,26 +28,64 @@
  * range endpoints. Reversing the output range allows the mapped result
  * to be inverted.
  * 
- * @param x       The input value to be mapped.
- * @param in_min  The lower or starting endpoint of the input range.
- * @param in_max  The upper or ending endpoint of the input range.
- * @param out_min The lower or starting endpoint of the output range.
- * @param out_max The upper or ending endpoint of the output range.
+ * @param inputValue The input value to be mapped.
+ * @param inputStart The lower or starting endpoint of the input range.
+ * @param inputEnd     The upper or ending endpoint of the input range.
+ * @param outputStart    The lower or starting endpoint of the output range.
+ * @param outputEnd    The upper or ending endpoint of the output range.
  *
  * @return The corresponding floating-point value within the output range.
- *         Returns out_min if the input range has zero width.
+ *         Returns outputStart if the input range has zero width.
  */
 float mapFloat(
-    float x,
-    float in_min,
-    float in_max,
-    float out_min,
-    float out_max
+    float inputValue,
+    float inputStart,
+    float inputEnd,
+    float outputStart,
+    float outputEnd
 ) {
-    if (in_max == in_min) return out_min;
+  /*
+  Investigate double-inverted range behavior Currently commented out
+  because mapFloat does not support both input AND output ranges being
+  inverted simultaneously.
 
-    return (x - in_min) * (out_max - out_min) /
-           (in_max - in_min) + out_min;
+  Expected:
+  mapFloat(0, 100, 0, 1, 0) -> 1.0
+  mapFloat(100, 100, 0, 1, 0) -> 0.0
+
+  Actual:
+  Returns inconsistent values (0.0 / 1.0)
+
+  Reason:
+  Current implementation assumes at most one inverted range.
+  Double inversion leads to incorrect scaling.
+
+  Potential fixes:
+
+      Normalize ranges before mapping
+      Explicitly document behavior as undefined
+      Add guard logic for inversion cases
+
+  REQUIRE(mapFloat(0, 100, 0, 1, 0) == Catch::Approx(1.0));
+  REQUIRE(mapFloat(100, 100, 0, 1, 0) == Catch::Approx(0.0));
+  */
+  // Fix double inversion error
+  // Check to make sure parameters are valid and mapFloat was called correctly
+  // If params not called correctly, throw an error
+
+  // Check for zero-width input range, throw an error if inputStart == inputEnd to avoid division by zero
+  if (inputStart == inputEnd) {
+    // Log error message
+    #ifdef ARDUINO
+      Serial.println("Error: mapFloat called with inputStart == inputEnd");
+      return NAN;
+    #else
+      throw std::invalid_argument("mapFloat called with inputStart == inputEnd");
+    #endif
+  }
+
+  return (inputValue - inputStart) * (outputEnd - outputStart) /
+          (inputEnd - inputStart) + outputStart;
 }
 
 /**
@@ -141,7 +182,9 @@ void updatePlant(PlantSensor &plantSensor, unsigned long currentTime){
 
   // Maintain pump timing if running
   if (plantSensor.runtime -> pumpRunning) {
-    readMoisture(plantSensor);
+    if (!readMoisture(plantSensor)) {
+      return;
+    }
     runPump(plantSensor, currentTime);
     return;
   }
@@ -152,7 +195,9 @@ void updatePlant(PlantSensor &plantSensor, unsigned long currentTime){
   }
   plantSensor.runtime -> lastCheckTime = currentTime;
 
-  readMoisture(plantSensor);
+  if (!readMoisture(plantSensor)) {
+    return;
+  }
 
   // Start watering if dry AND cooldown expired
   if (plantSensor.runtime -> soilMoisturePercentage <= plantSensor.config -> lowMoisture && cooldownExpired(plantSensor, currentTime) && pumpOffLongEnough(plantSensor, currentTime)) {
@@ -160,23 +205,48 @@ void updatePlant(PlantSensor &plantSensor, unsigned long currentTime){
   }
 }
 
-void readMoisture(PlantSensor &plantSensor){
+bool readMoisture(PlantSensor &plantSensor){
   plantSensor.runtime -> moistureLevel = plantSensor.hardware->readSensor(
                                             plantSensor.hardware->SoilMoistureSensorPin
                                           );
-  plantSensor.runtime -> soilMoisturePercentage = mapFloat(plantSensor.runtime->moistureLevel,
-                                                            plantSensor.calibration->AirValue,
-                                                            plantSensor.calibration->WaterValue,
-                                                            0,
-                                                            100);
+  #ifndef ARDUINO
+  try {
+  #endif
+    plantSensor.runtime->soilMoisturePercentage = mapFloat(plantSensor.runtime->moistureLevel,
+                                                           plantSensor.calibration->AirValue,
+                                                           plantSensor.calibration->WaterValue,
+                                                           0,
+                                                           100
+    );
+  #ifndef ARDUINO
+  } catch (const std::invalid_argument &error) {
+    char msg[96];
+    snprintf(msg, sizeof(msg), "Error mapping moisture: %s", error.what());
+    plantSensor.hardware->log(msg);
+    return false;
+  }
+  #endif
+
+  #ifdef ARDUINO
+  if (!isfinite(plantSensor.runtime->soilMoisturePercentage)) {
+  #else
+  if (!std::isfinite(plantSensor.runtime->soilMoisturePercentage)) {
+  #endif
+      // Handle invalid moisture reading
+      plantSensor.hardware->log("Error: Invalid moisture reading (NaN or Inf)");
+      return false;
+  }
+
   plantSensor.runtime -> soilMoisturePercentage = clamp(plantSensor.runtime -> soilMoisturePercentage, 0.0f, 100.0f);
   char msg[96];
   snprintf(msg, sizeof(msg),
     "Raw moisture: %d. Moisture %%: %.2f",
     plantSensor.runtime->moistureLevel,
-    plantSensor.runtime->soilMoisturePercentage
+    (double)plantSensor.runtime->soilMoisturePercentage
   );
   plantSensor.hardware->log(msg);
+
+  return true;
 }
 
 void runPump(PlantSensor &plantSensor, unsigned long currentTime){
