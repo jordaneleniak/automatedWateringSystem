@@ -1,6 +1,11 @@
 #include <catch_amalgamated.hpp>
 #include "irrigation_controller.h"
 
+// Unit tests for math functions
+// To run these test, run
+// pio run -t test
+// pio test -e test -f test_clamp -v
+
 TEST_CASE("clamp limits values correctly", "[clamp]") {
     REQUIRE(clamp(50, 0, 100) == 50);
     REQUIRE(clamp(-10, 0, 100) == 0);

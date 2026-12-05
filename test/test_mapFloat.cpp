@@ -4,7 +4,7 @@
 // Unit tests for math functions
 // To run these test, run
 // pio run -t test
-// pio run -t test -e test
+// pio test -e test -f test_mapFloat -v
 
 TEST_CASE("mapFloat maps values correctly", "[mapFloat]") {
     REQUIRE(mapFloat(0, 0, 100, 0, 1) == Catch::Approx(0.0));
