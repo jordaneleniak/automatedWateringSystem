@@ -13,8 +13,8 @@
  * @brief Linearly maps a floating-point value from one range to another.
  *
  * This function converts an input value from a specified input range
- * (inputStart to in_max) to its corresponding position within an output
- * range (out_min to out_max).
+ * (inputStart to inputEnd) to its corresponding position within an output
+ * range (outputStart to outputEnd).
  *
  * Unlike integer-based mapping functions, this implementation supports
  * floating-point values, allowing it to be used with measurements and
@@ -25,17 +25,17 @@
  * calibrated air and water reference values as the input range.
  *
  * The direction of the mapping is determined by the ordering of the
- * range endpoints. Reversing the output range allows the mapped result
- * to be inverted.
- * 
- * @param inputValue The input value to be mapped.
- * @param inputStart The lower or starting endpoint of the input range.
- * @param inputEnd     The upper or ending endpoint of the input range.
- * @param outputStart    The lower or starting endpoint of the output range.
- * @param outputEnd    The upper or ending endpoint of the output range.
+ * range endpoints. Both input and output ranges can be inverted.
  *
- * @return The corresponding floating-point value within the output range.
- *         Returns outputStart if the input range has zero width.
+ * @param inputValue  The input value to be mapped.
+ * @param inputStart  The starting endpoint of the input range.
+ * @param inputEnd    The ending endpoint of the input range.
+ * @param outputStart The starting endpoint of the output range.
+ * @param outputEnd   The ending endpoint of the output range.
+ *
+ * @return The corresponding mapped floating-point value.
+ *         Returns NaN on Arduino if the input range has zero width.
+ * @throws std::invalid_argument Native builds throw this if the input range has zero width.
  */
 float mapFloat(
     float inputValue,
@@ -44,35 +44,6 @@ float mapFloat(
     float outputStart,
     float outputEnd
 ) {
-  /*
-  Investigate double-inverted range behavior Currently commented out
-  because mapFloat does not support both input AND output ranges being
-  inverted simultaneously.
-
-  Expected:
-  mapFloat(0, 100, 0, 1, 0) -> 1.0
-  mapFloat(100, 100, 0, 1, 0) -> 0.0
-
-  Actual:
-  Returns inconsistent values (0.0 / 1.0)
-
-  Reason:
-  Current implementation assumes at most one inverted range.
-  Double inversion leads to incorrect scaling.
-
-  Potential fixes:
-
-      Normalize ranges before mapping
-      Explicitly document behavior as undefined
-      Add guard logic for inversion cases
-
-  REQUIRE(mapFloat(0, 100, 0, 1, 0) == Catch::Approx(1.0));
-  REQUIRE(mapFloat(100, 100, 0, 1, 0) == Catch::Approx(0.0));
-  */
-  // Fix double inversion error
-  // Check to make sure parameters are valid and mapFloat was called correctly
-  // If params not called correctly, throw an error
-
   // Check for zero-width input range, throw an error if inputStart == inputEnd to avoid division by zero
   if (inputStart == inputEnd) {
     // Log error message
