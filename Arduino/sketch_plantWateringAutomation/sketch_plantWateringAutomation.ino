@@ -39,14 +39,18 @@
 */
 
 // ===== ARDUINO IMPLEMENTATIONS =====
+// Adapt Arduino hardware APIs to the callbacks used by the portable controller.
+
+// Arduino-specific implementation of the ReadSensorFunc callback.
 int arduinoReadSensor(int pin) {
   return analogRead(pin);
 }
 
+// Arduino-specific implementation of the WritePumpFunc callback.
 void arduinoWritePump(int pin, int value) {
   digitalWrite(pin, value);
 }
-
+// Arduino-specific implementation of the LogFunc callback.
 void arduinoLog(const char* message) {
   Serial.println(message);
 }
@@ -67,6 +71,7 @@ settlingDelay:      15 seconds
 minPumpOffTime:     8–10 seconds
 wateringCooldown:   1 hour
 */
+// Pin layout for plant 1
 PlantHardware pinLayout1 = {
     2,                  // PumpPin
     A0,                 // SoilMoistureSensorPin
@@ -74,10 +79,14 @@ PlantHardware pinLayout1 = {
     arduinoWritePump,    // WritePumpFunc points to arduinoWritePump
     arduinoLog           // LogFunc points to arduinoLog
 };
+
+// Calibration values for plant 1
 SensorCalibration calibration1 = {
   564,              // AirValue
   271               // WaterValue
 };
+
+// Configuration values for plant 1
 PlantConfig plantConfig1 = {
     35,             // lowMoisture
     65,             // highMoisture
@@ -88,6 +97,7 @@ PlantConfig plantConfig1 = {
     15000,          // settlingDelay, 15 seconds
 };
 /*
+// Runtime values for plant 1
 PlantRuntime plantRuntime = {
     0.0,            // soilMoisturePercentage
     0,            // moistureLevel
@@ -99,13 +109,16 @@ PlantRuntime plantRuntime = {
 */
 
 // ===== PLANT SENSOR CREATION =====
+// Create a PlantRuntime instance for plant 1
 PlantRuntime runtime = createRuntime();
 
+// Create an array of PlantSensor instances for multiple plants
 PlantSensor plants[] = {
   createPlant(&pinLayout1, &calibration1, &plantConfig1, &runtime)
 };
 
-const int arrayLength = sizeof(plants) / sizeof(plants[0]);
+// Calculate the number of plants in the array for iteration in the loop function.
+const int arrayLength = sizeof(plants) / sizeof(plants[0]); 
 
 // ===== SETUP / LOOP =====
 void setup() {
@@ -118,7 +131,7 @@ void setup() {
   for (int i = 0; i < arrayLength; i++) {
     pinMode(plants[i].hardware -> PumpPin, OUTPUT);
     pinMode(plants[i].hardware -> SoilMoistureSensorPin, INPUT);
-    digitalWrite(plants[i].hardware -> PumpPin, LOW);
+    digitalWrite(plants[i].hardware -> PumpPin, LOW); // Start with the pump-off output state.
   }
 
   // Pause program for a half second before re-running
@@ -128,11 +141,11 @@ void setup() {
 void loop() {
   // put your main code here, to run repeatedly:
 
+  // Share one time sample across all plant updates this loop.
   unsigned long now = millis();
 
   // Toggle pump 1 on or off based on plant soil moisture
   for (int i = 0; i < arrayLength; i++) {
     updatePlant(plants[i], now);
   }
-  //delay(1000);
 }
