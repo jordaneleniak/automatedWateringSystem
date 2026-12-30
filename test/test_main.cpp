@@ -35,9 +35,8 @@ NOTES
 CURRENT STATUS
 -------------------------------------------------------------------------------
 
-- mapFloat and clamp test suites implemented
+- calculateMoisturePercentage implemented
 - Extensive edge case coverage added
-- Known issue: double-inverted range behavior in mapFloat is undefined
 
 ===============================================================================
 */

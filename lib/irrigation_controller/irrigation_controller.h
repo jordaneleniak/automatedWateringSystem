@@ -54,13 +54,9 @@ struct PlantSensor {
   PlantRuntime *runtime;
 };
 
-// ===== UTILITY FUNCTIONS =====
-float mapFloat(float x, float in_min, float in_max, float out_min, float out_max);
-float clamp(float value, float minVal, float maxVal);
-
 // ===== LOGIC FUNCTIONS =====
 void updatePlant(PlantSensor &plantSensor, unsigned long currentTime);
-bool readMoisture(PlantSensor &plantSensor);
+void readMoisture(PlantSensor &plantSensor);
 void runPump(PlantSensor &plantSensor, unsigned long currentTime);
 bool cooldownExpired(PlantSensor &plantSensor, unsigned long currentTime);
 bool pumpOffLongEnough(PlantSensor &plant, unsigned long currentTime);
