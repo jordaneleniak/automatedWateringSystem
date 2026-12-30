@@ -1,79 +1,153 @@
+/** @file irrigation_controller.h
+ * @brief Data structures and functions for controlling plant irrigation.
+ */
+
 #ifndef IRRIGATION_CONTROLLER_H
 #define IRRIGATION_CONTROLLER_H
 
 // ===== TYPEDEFS =====
-typedef int (*ReadSensorFunc)(int pin);             // Returns the raw reading from a sensor pin.
-typedef void (*WritePumpFunc)(int pin, int value);  // Sets the pump control output.
-typedef void (*LogFunc)(const char* message);       // Receives status and diagnostic messages.
+/** @brief Reads a raw sensor value from a hardware pin.
+ * @param pin Hardware pin connected to the sensor.
+ * @return Raw sensor reading.
+ */
+typedef int (*ReadSensorFunc)(int pin);
+
+/** @brief Writes a control value to the pump hardware.
+ * @param pin Hardware pin connected to the pump control input.
+ * @param value Output value to write.
+ */
+typedef void (*WritePumpFunc)(int pin, int value);
+
+/** @brief Receives a status or diagnostic message.
+ * @param message Null-terminated message to log.
+ */
+typedef void (*LogFunc)(const char* message);
 
 // ===== STRUCTS =====
-// PlantHardware struct holds the hardware configuration for a plant, including the pump pin, soil moisture sensor pin, and function pointers for reading the sensor, writing to the pump, and logging messages.
+/** @brief Hardware pins and callbacks used to control one plant's hardware.
+ *
+ * Includes the pump pin, soil moisture sensor pin, and function pointers for reading 
+ * the sensor, writing to the pump, and logging messages.
+ * 
+ * The callbacks isolate controller logic from MCU-specific APIs.
+ */
 struct PlantHardware {
-  const int PumpPin;                // The pin number for controlling the water pump.
-  const int SoilMoistureSensorPin;  // The pin number for reading the soil moisture sensor.
+  const int PumpPin;                ///< Pin used to control the water pump.
+  const int SoilMoistureSensorPin;  ///< Pin used to read the soil moisture sensor.            
 
-  // Hardware-specific callbacks keep controller logic independent of MCU APIs.
-  ReadSensorFunc readSensor;  // Function pointer to read the raw sensor value from the soil moisture sensor pin.
-  WritePumpFunc writePump;    // Function pointer to control the water pump output.
-  LogFunc log;                // Function pointer to log status and diagnostic messages.
+  ReadSensorFunc readSensor;  ///< Callback that reads the raw sensor value.
+  WritePumpFunc writePump;    ///< Callback that writes the pump control output.
+  LogFunc log;                ///< Callback that receives status and diagnostic messages.
 };
 
-// SensorCalibration struct holds the calibration values for a soil moisture sensor, including the air value (dry soil) and water value (wet soil).
+/** @brief Dry and wet reference readings for a soil moisture sensor. */
 struct SensorCalibration {
-  const int AirValue;     // The calibration value representing dry soil (typically the sensor reading when the soil is completely dry).
-  const int WaterValue;   // The calibration value representing wet soil (typically the sensor reading when the soil is completely saturated).
+  const int AirValue;     ///< Dry-soil calibration reading, typically measured in completely dry soil.
+  const int WaterValue;   ///< Wet-soil calibration reading, typically measured in saturated soil.
 };
 
-// PlantConfig struct holds the configuration values for a plant, including the low and high moisture thresholds, check interval, watering duration, watering cooldown, minimum pump off time, and settling delay.
+/** @brief Moisture thresholds and timing configuration for one plant.
+ *
+ * All timing values are expressed in milliseconds.
+ */
 struct PlantConfig {
-  const int lowMoisture;    // Start watering at or below this percentage.
-  const int highMoisture;   // Stop watering at or above this percentage.
+  const int lowMoisture;    ///< Start watering at or below this moisture percentage.
+  const int highMoisture;   ///< Stop watering at or above this moisture percentage.
 
   // All timing configuration values are in milliseconds.
-  const unsigned long checkInterval;      // How often to check moisture, in milliseconds.
-  const unsigned long wateringDuration;   // How long to run the pump when watering, in milliseconds.
-  const unsigned long wateringCooldown;   // How long to wait after watering before allowing another watering event, in milliseconds.
+  const unsigned long checkInterval;      ///< Minimum interval between moisture-control checks.
+  const unsigned long wateringDuration;   ///< Maximum duration of one pump run.
+  const unsigned long wateringCooldown;   ///< Minimum time between watering events.
 
-  const unsigned long minPumpOffTime;   // Minimum time the pump must be off before it can be turned on again, in milliseconds.
-  const unsigned long settlingDelay;    // Time to wait after the pump stops before checking moisture again, in milliseconds.
+  const unsigned long minPumpOffTime;   ///< Minimum time the pump must remain off before restarting.
+  const unsigned long settlingDelay;    ///< Delay after pumping before moisture is checked again.
 };
 
-// PlantRuntime struct holds the runtime state for a plant, including the soil moisture percentage, raw moisture level, timestamps for the last check, pump start, and last watering event, as well as flags for whether the pump is running and whether the system is in a settling state.
+/** @brief Mutable moisture, timing, and pump state for one plant. */
 struct PlantRuntime {
-  float soilMoisturePercentage;   // The calculated soil moisture percentage based on the raw sensor value and calibration values.
-  int moistureLevel;              // The raw sensor value read from the soil moisture sensor.
+  float soilMoisturePercentage;   ///< Most recently calculated moisture percentage.
+  int moistureLevel;              ///< Most recently read raw sensor value.
 
   // Millisecond timestamps used to measure elapsed intervals.
-  unsigned long lastCheckTime;  // The timestamp of the last moisture check, in milliseconds.
-  unsigned long pumpStartTime;  // The timestamp of when the pump was last started, in milliseconds.
-  unsigned long lastWaterTime;  // The timestamp of the last watering event, in milliseconds.
+  unsigned long lastCheckTime;    ///< Time of the last control check, in milliseconds.
+  unsigned long pumpStartTime;    ///< Time the current pump run began, in milliseconds.
+  unsigned long lastWaterTime;    ///< Time of the last watering event, in milliseconds.
 
-  bool pumpRunning; // Flag indicating whether the pump is currently running.
+  bool pumpRunning;               ///< True while the pump is operating.
 
-  unsigned long lastPumpStopTime;   // The timestamp of when the pump was last stopped, in milliseconds.
-  bool settling;                    // Flag indicating whether the system is in a settling state after the pump has stopped, waiting for the settling delay before checking moisture again.
+  unsigned long lastPumpStopTime;   ///< Time the pump most recently stopped, in milliseconds.
+  bool settling;                    ///< True while waiting for moisture to settle after pumping.
 };
 
-// PlantSensor struct holds pointers to the hardware configuration, calibration values, configuration values, and runtime state for a plant.
+/** @brief Groups the data and hardware interfaces for one plant.
+ *
+ * The pointers are non-owning; the pointed-to objects must outlive this object
+ * and any controller operations that use it.
+ */
 struct PlantSensor {
-  // These pointers refer to externally owned configuration and runtime data.
-  PlantHardware *hardware;          // Pointer to the hardware configuration for the plant.
-  SensorCalibration *calibration;   // Pointer to the calibration values for the soil moisture sensor.
-  PlantConfig *config;              // Pointer to the configuration values for the plant.
-  PlantRuntime *runtime;            // Pointer to the runtime state for the plant.
+  PlantHardware *hardware;          ///< Hardware pins and callbacks.
+  SensorCalibration *calibration;   ///< Sensor calibration readings.
+  PlantConfig *config;              ///< Moisture thresholds and timing values.
+  PlantRuntime *runtime;            ///< Mutable state for this plant.
 };
 
 // ===== LOGIC FUNCTIONS =====
-void updatePlant(PlantSensor &plantSensor, unsigned long currentTime);      // Function to toggle the pump on or off based on the plant's soil moisture level and configuration.
-void readMoisture(PlantSensor &plantSensor);                                // Function to read the soil moisture level from the sensor and calculate the corresponding moisture percentage based on calibration values.
-void runPump(PlantSensor &plantSensor, unsigned long currentTime);          // Function to control the pump based on the plant's soil moisture level, configuration, and runtime state, including starting and stopping the pump as needed.
-bool cooldownExpired(PlantSensor &plantSensor, unsigned long currentTime);  // Function to check if the watering cooldown period has expired since the last watering event, based on the plant's configuration and runtime state.
-bool pumpOffLongEnough(PlantSensor &plant, unsigned long currentTime);      // Function to check if the pump has been off for at least the minimum required time before it can be turned on again, based on the plant's configuration and runtime state.
+/** @brief Updates one plant's pump state using its current runtime reading.
+ *
+ * Handles settling, check intervals, cooldown, minimum off-time, and moisture
+ * thresholds. This function does not read the sensor; call readMoisture()
+ * separately when a fresh reading is required.
+ *
+ * @param plantSensor Plant data and hardware callbacks.
+ * @param currentTime Current time in milliseconds.
+ */
+void updatePlant(PlantSensor &plantSensor, unsigned long currentTime);
+
+/** @brief Reads and stores a sensor value and its calculated moisture percentage.
+ * @param plantSensor Plant data, calibration, and sensor callback.
+ */
+void readMoisture(PlantSensor &plantSensor);
+
+/** @brief Starts or stops the pump according to the current plant state.
+ *
+ * Starts the pump when it is off. When running, stops it if the high-moisture
+ * threshold is reached or the configured watering duration expires.
+ *
+ * @param plantSensor Plant data and hardware callbacks.
+ * @param currentTime Current time in milliseconds.
+ */
+void runPump(PlantSensor &plantSensor, unsigned long currentTime);
+
+/** @brief Checks whether the watering cooldown has elapsed.
+ * @param plantSensor Plant configuration and runtime state.
+ * @param currentTime Current time in milliseconds.
+ * @return True if the configured cooldown has elapsed since the last watering event.
+ */
+bool cooldownExpired(PlantSensor &plantSensor, unsigned long currentTime);
+
+/** @brief Checks whether the pump has been off for its minimum rest period.
+ * @param plant Plant configuration and runtime state.
+ * @param currentTime Current time in milliseconds.
+ * @return True if the configured minimum pump-off time has elapsed.
+ */
+bool pumpOffLongEnough(PlantSensor &plant, unsigned long currentTime);
 
 // ===== CREATION FUNCTIONS =====
-PlantRuntime createRuntime(); // Function to create and initialize a PlantRuntime instance with default values for soil moisture percentage, moisture level, timestamps, and flags.
+/** @brief Creates a runtime state initialized to zero and false values.
+ * @return Initialized runtime state.
+ */
+PlantRuntime createRuntime(); 
 
-// Function to create and initialize a PlantSensor instance with the provided hardware configuration, calibration values, configuration values, and runtime state.
+/** @brief Creates a plant handle containing pointers to its data and hardware.
+ *
+ * The plant does not take ownership of the supplied objects.
+ *
+ * @param hardware Hardware pins and callbacks.
+ * @param calibration Dry and wet sensor reference readings.
+ * @param config Moisture thresholds and timing configuration.
+ * @param runtime Mutable state for the plant.
+ * @return A plant handle referencing the supplied objects.
+ */
 PlantSensor createPlant(
     PlantHardware *hardware,
     SensorCalibration *calibration,
@@ -82,15 +156,11 @@ PlantSensor createPlant(
 );
 
 // ===== UTILITIES =====
-// Namespace for utility functions related to soil moisture calculations.
+// For documentation, see utilities.h
 namespace AWS {
-    // Namespace for utility functions related to soil moisture calculations.
     namespace Utilities {
-        // Stateless calculation; each reading supplies its own calibration values.
         class SoilMoisture {
         public:
-            // Calculates the moisture percentage based on sensor value and calibration values.
-            // Returns a float representing the moisture percentage, where 0% is dry and 100
             static float calculateMoisturePercentage(
                 int sensorValue,
                 int dryValue,
@@ -103,7 +173,9 @@ namespace AWS {
 // ===== ARDUINO COMPATIBILITY =====
 // Define HIGH and LOW for non-Arduino environments to maintain compatibility with Arduino-style digital writes.
 #ifndef ARDUINO
+/** @brief Arduino-compatible output value meaning pump on in native tests. */
 #define HIGH 1
+/** @brief Arduino-compatible output value meaning pump off in native tests. */
 #define LOW 0
 #endif
 
