@@ -34,44 +34,54 @@
 #include <Arduino.h>
 #include "../../lib/irrigation_controller/irrigation_controller.h"
 
-/*
-
-*/
-
 // ===== ARDUINO IMPLEMENTATIONS =====
 // Adapt Arduino hardware APIs to the callbacks used by the portable controller.
 
-// Arduino-specific implementation of the ReadSensorFunc callback.
+/** @brief Reads a raw sensor value using Arduino's analog input API.
+ * @param pin Analog pin connected to the sensor.
+ * @return Raw analog reading.
+ */
 int arduinoReadSensor(int pin) {
   return analogRead(pin);
 }
 
-// Arduino-specific implementation of the WritePumpFunc callback.
+/** @brief Writes the pump control output using Arduino's digital output API.
+ * @param pin Digital pin connected to the pump control input.
+ * @param value Output value to write.
+ */
 void arduinoWritePump(int pin, int value) {
   digitalWrite(pin, value);
 }
-// Arduino-specific implementation of the LogFunc callback.
+
+/** @brief Sends a controller message to the Arduino serial monitor.
+ * @param message Null-terminated message to print.
+ */
 void arduinoLog(const char* message) {
   Serial.println(message);
 }
 
 // ===== CONFIGURATION =====
-// Declare and initialize PlantSensor struct, including pins for pumps and capacitive soil moisture
-// sensors, soil moisture percentages, and moisture levels checkInterval is an hour in milliseconds.
-/*
-Pins for future plant sensors:
-Pump pins: 3, 4, 5
-Soil Moisture Sensor pins: A1, A2, A3
-AirValue, use 550 until calibrated
-WaterValue, use 275 until calibrated
-
-Values to try for initialization, but tune based on soil type, pump flow rate, and pot size
-wateringDuration:   3 seconds
-settlingDelay:      15 seconds
-minPumpOffTime:     8–10 seconds
-wateringCooldown:   1 hour
-*/
-// Pin layout for plant 1
+/** @par Example configuration and calibration notes
+ * Configure pump and capacitive soil-moisture sensor pins, moisture thresholds,
+ * and timing values for each plant.
+ *
+ * Future plant sensor pin assignments:
+ * - Pump pins: 3, 4, 5
+ * - Soil Moisture Sensor pins: A1, A2, A3
+ * - AirValue, use 550 until calibrated
+ * - WaterValue, use 275 until calibrated
+ *
+ * Values to try for initialization, but tune based on soil type, pump flow rate,
+ * and pot size:
+ * - wateringDuration: 3 seconds
+ * - settlingDelay: 15 seconds
+ * - minPumpOffTime: 8–10 seconds
+ * - wateringCooldown: 1 hour
+ *
+ * The original configuration note specified checkInterval as an hour in
+ * milliseconds.
+ */
+/** @brief Hardware pin layout and callbacks for plant 1. */
 PlantHardware pinLayout1 = {
     2,                  // PumpPin
     A0,                 // SoilMoistureSensorPin
@@ -80,13 +90,15 @@ PlantHardware pinLayout1 = {
     arduinoLog           // LogFunc points to arduinoLog
 };
 
-// Calibration values for plant 1
+/** @brief Air/dry and water/wet calibration readings for plant 1. */
 SensorCalibration calibration1 = {
   564,              // AirValue
   271               // WaterValue
 };
 
-// Configuration values for plant 1
+/** @brief Moisture thresholds and timing configuration for plant 1.
+ * @note Timing values are in milliseconds; moisture thresholds are percentages.
+ */
 PlantConfig plantConfig1 = {
     35,             // lowMoisture
     65,             // highMoisture
@@ -108,19 +120,19 @@ PlantRuntime plantRuntime = {
 };
 */
 
-// ===== PLANT SENSOR CREATION =====
-// Create a PlantRuntime instance for plant 1
+/** @brief Mutable runtime state for plant 1. */
 PlantRuntime runtime = createRuntime();
 
-// Create an array of PlantSensor instances for multiple plants
+/** @brief Plant instances updated by the main loop. */
 PlantSensor plants[] = {
   createPlant(&pinLayout1, &calibration1, &plantConfig1, &runtime)
 };
 
-// Calculate the number of plants in the array for iteration in the loop function.
+/** @brief Number of configured plant instances. */
 const int arrayLength = sizeof(plants) / sizeof(plants[0]); 
 
 // ===== SETUP / LOOP =====
+/** @brief Initializes serial output and the hardware pins used by each plant. */
 void setup() {
   // put your setup code here, to run once:
   
@@ -138,6 +150,7 @@ void setup() {
   delay(500);
 }
 
+/** @brief Updates every configured plant using one shared loop timestamp. */
 void loop() {
   // put your main code here, to run repeatedly:
 

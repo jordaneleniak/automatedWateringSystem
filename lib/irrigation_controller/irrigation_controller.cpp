@@ -1,3 +1,7 @@
+/** @file irrigation_controller.cpp
+ * @brief Implements plant runtime initialization and irrigation control.
+ */
+
 #ifdef ARDUINO
 #include <Arduino.h>
 #include <math.h>
@@ -9,35 +13,44 @@
 #include "irrigation_controller.h"
 #include "utilities.h"
 
-// ===== CONFIGURATION =====
-// Declare and initialize PlantSensor struct, including pins for pumps and capacitive soil moisture
-// sensors, soil moisture percentages, and moisture levels checkInterval is an hour in milliseconds.
-/*
-Pins for future plant sensors:
-Pump pins: 3, 4, 5
-Soil Moisture Sensor pins: A1, A2, A3
-AirValue, use 550 until calibrated
-WaterValue, use 275 until calibrated
+/** @par Example configuration, calibration, and tuning notes
+ * Declare and initialize PlantSensor data, including pump and sensor pins,
+ * soil moisture percentages, and timing values. The initial note specified
+ * checkInterval as one hour in milliseconds.
+ *
+ * The following notes retain suggested initial values and future pin assignments:
+ *
+ * Pins for future plant sensors:
+ * - Pump pins: 3, 4, 5
+ * - Soil Moisture Sensor pins: A1, A2, A3
+ * - AirValue, use 550 until calibrated
+ * - WaterValue, use 275 until calibrated
+ *
+ * Values to try for initialization, but tune based on soil type, pump flow rate,
+ * and pot size:
+ * - wateringDuration: 3 seconds
+ * - settlingDelay: 15 seconds
+ * - minPumpOffTime: 8–10 seconds
+ * - wateringCooldown: 1 hour
+ */
 
-Values to try for initialization, but tune based on soil type, pump flow rate, and pot size
-wateringDuration:   3 seconds
-settlingDelay:      15 seconds
-minPumpOffTime:     8–10 seconds
-wateringCooldown:   1 hour
-*/
-/*
-PlantRuntime plantRuntime = {
-    0.0,    // soilMoisturePercentage
-    0,      // moistureLevel
-    0,      // lastCheckTime
-    0,      // pumpStartTime
-    0,      // lastWaterTime
-    false   // pumpRunning
-};
-*/
+/** @par Example runtime initialization
+ * @code
+ * PlantRuntime plantRuntime = {
+ *     0.0,    // soilMoisturePercentage
+ *     0,      // moistureLevel
+ *     0,      // lastCheckTime
+ *     0,      // pumpStartTime
+ *     0,      // lastWaterTime
+ *     false   // pumpRunning
+ * };
+ * @endcode
+ */
 
 // ===== PLANT SENSOR CREATION =====
-// Create a PlantRuntime instance for plant 1
+/** @brief Creates a runtime state with all fields initialized.
+ * @return Runtime state with numeric values set to zero and flags set to false.
+ */
 PlantRuntime createRuntime() {
   PlantRuntime runtime;
 
@@ -55,7 +68,16 @@ PlantRuntime createRuntime() {
   return runtime;
 }
 
-// Create a PlantSensor instance for a plant with the provided hardware, calibration, configuration, and runtime data.
+/** @brief Creates a plant handle that references its hardware and state.
+ *
+ * The supplied objects remain caller-owned and must outlive the returned handle.
+ *
+ * @param hardware Hardware pins and callbacks.
+ * @param calibration Sensor calibration readings.
+ * @param config Moisture thresholds and timing configuration.
+ * @param runtime Mutable state for the plant.
+ * @return Plant handle referencing the supplied objects.
+ */
 PlantSensor createPlant(
   PlantHardware *hardware,
   SensorCalibration *calibration,
@@ -73,40 +95,42 @@ PlantSensor createPlant(
 }
 
 // ===== LOGIC FUNCTIONS =====
-// Function to toggle pump on or off based on plant soil moisture
+/** @brief Advances irrigation control for one plant.
+ *
+ * Waits for any settling delay, services a running pump, and otherwise checks
+ * the configured interval and start conditions using the moisture percentage
+ * already stored in the runtime state. It does not read the sensor itself.
+ *
+ * @param plantSensor Plant hardware, configuration, calibration, and runtime.
+ * @param currentTime Current time in milliseconds.
+ */
 void updatePlant(PlantSensor &plantSensor, unsigned long currentTime){
-  // If the pump has just stopped, wait for the settling delay before checking moisture again.
+  // Wait for the soil to settle after the pump stops.
   if (plantSensor.runtime -> settling) {
-    // If the settling delay has not yet expired, return early without checking moisture.
-    if (currentTime - plantSensor.runtime -> lastPumpStopTime <
-        plantSensor.config -> settlingDelay) {
+    // Keep waiting until the settling delay expires.
+    if (currentTime - plantSensor.runtime -> lastPumpStopTime < plantSensor.config -> settlingDelay) {
       return;
     }
     
-    // If the settling delay has expired, clear the settling flag and continue to check moisture.
+    // Resume moisture checks after settling.
     plantSensor.runtime -> settling = false;
   }
 
-  // If the pump is currently running, call runPump to maintain its timing and check if it should be stopped.
+  // Continue the active pump cycle and check its stop conditions.
   if (plantSensor.runtime -> pumpRunning) {
     runPump(plantSensor, currentTime);
     return;
   }
 
-  /*
-  Only check moisture periodically. If the check interval has not yet expired since the last check, 
-  return early without checking moisture.
-  */
+  // Check moisture control only after the configured interval has elapsed.
   if (currentTime - plantSensor.runtime -> lastCheckTime < plantSensor.config -> checkInterval) {
     return;
   }
-  // Update the last check time to the current time before checking moisture.
+
+  // Start the next check interval.
   plantSensor.runtime -> lastCheckTime = currentTime;
 
-  /*
-  If the soil moisture percentage is at or below the low moisture threshold, and both the watering 
-  cooldown and minimum pump off time have expired, call runPump to start watering.  
-  */
+  // Start watering only when moisture is low and both pump timing restrictions have expired.
   if (plantSensor.runtime -> soilMoisturePercentage <= plantSensor.config -> lowMoisture && cooldownExpired(plantSensor, currentTime) && pumpOffLongEnough(plantSensor, currentTime)) {
     runPump(plantSensor, currentTime);
   }
@@ -114,125 +138,112 @@ void updatePlant(PlantSensor &plantSensor, unsigned long currentTime){
   return;
 }
 
+/** @brief Reads a raw sensor value and updates the stored moisture percentage.
+ * @param plantSensor Plant hardware, calibration, and runtime.
+ */
 void readMoisture(PlantSensor &plantSensor){
-  // Read the raw sensor value from the soil moisture sensor pin using the provided readSensor callback function.
+  // Read the raw value through the hardware callback.
   plantSensor.runtime -> moistureLevel = plantSensor.hardware->readSensor(plantSensor.hardware->SoilMoistureSensorPin);
-  /*
-  Calculate the soil moisture percentage based on the raw sensor value and the calibration values 
-  using the calculateMoisturePercentage function.
-  */
+  
+  // Calculate the percentage from the raw reading and this sensor's calibration values.
   plantSensor.runtime->soilMoisturePercentage = AWS::Utilities::SoilMoisture::calculateMoisturePercentage(
     plantSensor.runtime->moistureLevel, plantSensor.calibration->AirValue, plantSensor.calibration->WaterValue);
 
   return;
 }
 
+/** @brief Starts or stops the pump based on current moisture and elapsed run time.
+ *
+ * Starts the pump if it is off. While running, stops it when the high-moisture
+ * threshold is reached or the watering duration expires. Stop events update
+ * the runtime timestamps and enable the settling delay.
+ *
+ * @param plantSensor Plant hardware, configuration, and runtime.
+ * @param currentTime Current time in milliseconds.
+ */
 void runPump(PlantSensor &plantSensor, unsigned long currentTime){
-  /*
-  If the pump is not currently running, call the writePump callback function to turn on the 
-  pump, update the runtime state to indicate that the pump is running, and record the pump start 
-  time. Log a message indicating that the pump has been turned on.
-  */
+  // Start the pump if it is off, record the start time, and log the state change.
   if (!plantSensor.runtime -> pumpRunning) {
-    plantSensor.hardware->writePump(
-      plantSensor.hardware->PumpPin,
-      HIGH
-    );
+    // Set the pump output high to begin watering.
+    plantSensor.hardware->writePump(plantSensor.hardware->PumpPin, HIGH);
 
-    // Update the runtime state to indicate that the pump is running and record the pump start time.
+    // Mark the pump as running.
     plantSensor.runtime -> pumpRunning = true;
-    // Record the pump start time to the current time.
+
+    // Record when this pump run began.
     plantSensor.runtime -> pumpStartTime = currentTime;
-    // Log a message indicating that the pump has been turned on.
+
+    // Report the state change.
     plantSensor.hardware->log("Pump ON");
 
     return;
   }
 
-  /*
-  If the soil moisture percentage has reached or exceeded the high moisture threshold, call 
-  the writePump callback function to turn off the pump, update the runtime state to indicate 
-  that the pump is no longer running, record the last pump stop time and last water time, set 
-  the settling flag to true, and log a message indicating that the moisture threshold has been 
-  reached and the pump has been turned off.
-  */
-  if (plantSensor.runtime -> soilMoisturePercentage >=
-      plantSensor.config -> highMoisture) {
-    plantSensor.hardware->writePump(
-      plantSensor.hardware->PumpPin,
-      LOW
-    );
+  // Stop the pump when the high-moisture threshold is reached, then record the stop 
+  // and watering times and begin the settling delay.
+  if (plantSensor.runtime -> soilMoisturePercentage >= plantSensor.config -> highMoisture) {
+    // Stop the pump because the high-moisture threshold has been reached.
+    plantSensor.hardware->writePump(plantSensor.hardware->PumpPin, LOW);
 
-    /*
-    Update the runtime state to indicate that the pump is no longer running, record the last pump 
-    stop time and last water time, set the settling flag to true, and log a message indicating that 
-    the moisture threshold has been reached and the pump has been turned off.
-    */
+    // Record the stopped state and timestamps for cooldown and settling checks.
     plantSensor.runtime -> pumpRunning = false;
-    // Record the last pump stop time to the current time.
+
+    // Record the pump stop time.
     plantSensor.runtime -> lastPumpStopTime = currentTime;
-    /*
-    Set the settling flag to true to indicate that the pump has just stopped and the system should 
-    wait for the settling delay before checking moisture again.
-    */
+    
+    // Wait for the configured settling delay before checking moisture again.
     plantSensor.runtime -> settling = true;
-    // Record the last water time to the current time.
+
+    // Record the watering event time.
     plantSensor.runtime -> lastWaterTime = currentTime;
-    // Log a message indicating that the moisture threshold has been reached and the pump has been turned off.
+
+    // Report why the pump stopped.
     plantSensor.hardware->log("Moisture threshold reached, pump OFF");
 
     return;
   }
 
-  // Stop watering after burst
-  /*
-  If the pump has been running for longer than the configured watering duration, call the writePump callback 
-  function to turn off the pump, update the runtime state to indicate that the pump is no longer running, record 
-  the last pump stop time and last water time, set the settling flag to true, and log a message indicating that 
-  the watering duration has expired and the pump has been turned off.
-  */
+  // Stop the pump when the watering duration expires, then record the stop and
+  // watering times and begin the settling delay.
   if (currentTime - plantSensor.runtime -> pumpStartTime >= plantSensor.config -> wateringDuration) {
-    
-    plantSensor.hardware->writePump(
-      plantSensor.hardware->PumpPin,
-      LOW
-    );
+    // Stop the pump because the watering duration has expired.
+    plantSensor.hardware->writePump(plantSensor.hardware->PumpPin, LOW);
 
-    /*
-    Update the runtime state to indicate that the pump is no longer running, record the last pump stop time 
-    and last water time, set the settling flag to true, and log a message indicating that the watering duration 
-    has expired and the pump has been turned off.
-    */
+    // Record the stopped state and timestamps for cooldown and settling checks.
     plantSensor.runtime -> pumpRunning = false;
-    // Record the last pump stop time to the current time.
+
+    // Record the pump stop time.
     plantSensor.runtime -> lastPumpStopTime = currentTime;
-    /*
-    Set the settling flag to true to indicate that the pump has just stopped and the system should 
-    wait for the settling delay before checking moisture again.
-    */
+
+    // Wait for the configured settling delay before checking moisture again.
     plantSensor.runtime -> settling = true;
-    // Record the last water time to the current time.
+
+    // Record the watering event time.
     plantSensor.runtime -> lastWaterTime = currentTime;
-    // Log a message indicating that the watering duration has expired and the pump has been turned off.
+
+    // Report that the watering duration expired.
     plantSensor.hardware->log("Pump OFF");
   }
 
   return;
 }
 
+/** @brief Checks whether the configured cooldown has elapsed since watering.
+ * @param plantSensor Plant configuration and runtime.
+ * @param currentTime Current time in milliseconds.
+ * @return True if the elapsed time meets or exceeds the watering cooldown.
+ */
 bool cooldownExpired(PlantSensor &plantSensor, unsigned long currentTime) {
-  /*
-  If the time elapsed since the last watering event is greater than or equal to the configured watering 
-  cooldown, return true to indicate that the cooldown has expired; otherwise, return false.
-  */
+  // Return the compared elapsed time since watering with the configured cooldown.
   return currentTime - plantSensor.runtime -> lastWaterTime >= plantSensor.config -> wateringCooldown;
 }
 
+/** @brief Checks whether the pump has been off for the configured minimum time.
+ * @param plant Plant configuration and runtime.
+ * @param currentTime Current time in milliseconds.
+ * @return True if the elapsed time meets or exceeds the minimum pump-off time.
+ */
 bool pumpOffLongEnough(PlantSensor &plant, unsigned long currentTime) {
-  /*
-  If the time elapsed since the last pump stop event is greater than or equal to the configured minimum 
-  pump off time, return true to indicate that the pump has been off long enough; otherwise, return false.
-  */
-  return currentTime - plant.runtime->lastPumpStopTime >=
-         plant.config->minPumpOffTime;
+  // Return the compared elapsed pump-off time with the configured minimum rest period.
+  return currentTime - plant.runtime->lastPumpStopTime >= plant.config->minPumpOffTime;
 }

@@ -1,16 +1,22 @@
+/** @file test_calculateMoisturePercentage.cpp
+ * @brief Catch2 tests for soil-moisture percentage calculation.
+ * @details Covers equal calibration values, readings outside the calibration
+ * range, calibration boundaries, ordinary readings, and reversed calibration
+ * argument order.
+ * @par Running the tests
+ * From the project directory, run:
+ * @code
+ * pio run -t test
+ * pio run -t test -e test
+ * @endcode
+ */
 #include <catch_amalgamated.hpp>
 #include "utilities.h"
 
-// Unit tests for math functions
-// To run these test, run
-// pio run -t test
-// pio run -t test -e test
-
-// Reversing the calibration arguments preserves the same numeric mapping.
-
-// Test for condition when dryValue == wetValue, which should return -420.69f to indicate an error.
-// Note 1: -420.69f is a temporary sentinel value
-// Note 2: Net yet implemented is the logging and error handling systems
+/** @brief Checks the temporary sentinel for equal calibration readings.
+ * @note The -420.69f sentinel is temporary; logging and formal error handling
+ *       have not yet been implemented.
+ */
 TEST_CASE("calculateMoisturePercentage when dryValue == wetValue", "[calculateMoisturePercentage]") {
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(42, 0, 0) == Catch::Approx(-420.69f));
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(69, 100, 100) == Catch::Approx(-420.69f));
@@ -20,9 +26,11 @@ TEST_CASE("calculateMoisturePercentage when dryValue == wetValue", "[calculateMo
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(512, 564, 564) == Catch::Approx(-420.69f));
 }
 
-// Test for condition when sensorValue is below the minimum range value (sensorValue < rangeMin), which should return a negative percentage indicating that the sensor value is below the calibration range.
-// Note 1: The expected values are calculated based on the formula used in the calculateMoisture
-// Note 2: Not yet implemented is the logging of a warning when the sensor value is below the calibration range. This will be added in a future update.
+/** @brief Checks extrapolated percentages for readings below the numeric calibration range.
+ * @details Expected values are calculated using the formula in
+ *          calculateMoisturePercentage().
+ * @note Logging a warning for below-range readings is planned but not implemented.
+ */
 TEST_CASE("calculateMoisturePercentage with sensor value below minimum range value (sensorValue < rangeMin)", "[calculateMoisturePercentage]") {
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(-1, 0, 100) == Catch::Approx(-1.0f));
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(-1, 100, 0) == Catch::Approx(-1.0f));
@@ -40,9 +48,11 @@ TEST_CASE("calculateMoisturePercentage with sensor value below minimum range val
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(-69, 4095, 0) == Catch::Approx(-1.68498170375823974609375f));
 }
 
-// Test for condition when sensorValue is above the maximum range value (sensorValue > rangeMax), which should return a percentage greater than 100% indicating that the sensor value is above the calibration range.
-// Note 1: The expected values are calculated based on the formula used in the calculateMoisturePercentage function.
-// Note 2: Not yet implemented is the logging of a warning when the sensor value is above the calibration range. This will be added in a future update.
+/** @brief Checks extrapolated percentages for readings above the numeric calibration range.
+ * @details Expected values are calculated using the formula in
+ *          calculateMoisturePercentage().
+ * @note Logging a warning for above-range readings is planned but not implemented.
+ */
 TEST_CASE("calculateMoisturePercentage with sensor value above maximum range value (sensorValue > rangeMax)", "[calculateMoisturePercentage]") {
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(101, 0, 100) == Catch::Approx(101.0f));
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(101, 100, 0) == Catch::Approx(101.0f));
@@ -60,7 +70,10 @@ TEST_CASE("calculateMoisturePercentage with sensor value above maximum range val
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(4096, 4095, 0) == Catch::Approx(100.02442169189453125f));
 }
 
-// Test for boundary values where sensorValue is equal to dryValue or wetValue, which should return 0% or 100% respectively, indicating that the soil is at the calibration extremes.
+/** @brief Checks that the lower and upper numeric calibration endpoints map to 0% and 100%.
+ * @details Also verifies that reversing the calibration arguments preserves the
+ *          same numeric mapping.
+ */
 TEST_CASE("calculateMoisturePercentage boundary values", "[calculateMoisturePercentage]") {
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(275, 275, 550) == Catch::Approx(0.0f));
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(275, 550, 275) == Catch::Approx(0.0f));
@@ -72,7 +85,7 @@ TEST_CASE("calculateMoisturePercentage boundary values", "[calculateMoisturePerc
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(2200, 2200, 1100) == Catch::Approx(100.0f));
 }
 
-// Test for normal operating conditions where sensorValue is within the calibration range, which should return a percentage between 0% and 100%, indicating the relative moisture level of the soil.
+/** @brief Checks ordinary readings within the numeric calibration range. */
 TEST_CASE("calculateMoisturePercentage calculates values correctly", "[calculateMoisturePercentage]") {
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(50, 0, 100) == Catch::Approx(50.0f));
     REQUIRE(AWS::Utilities::SoilMoisture::calculateMoisturePercentage(50, 100, 0) == Catch::Approx(50.0f));
